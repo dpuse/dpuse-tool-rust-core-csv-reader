@@ -44,11 +44,19 @@ The Rust core has two readers, and both give the same records, counts and issues
 | `csvCore` | Every value with [csv-core](https://github.com/BurntSushi/rust-csv), behind fast paths for the usual values.   | Short values, such as numbers.     |
 | `simdCsv` | Whole lines with [simd-csv](https://github.com/medialab/simd-csv), and `csv-core` for anything it can't trust. | Long values, such as running text. |
 
-`csvCore` is the default. Pass a reader id to the tool to choose the other:
+`csvCore` is the default. In the DPUse app, the **Reader** select beside the parser chooses the reader for a data view, and the choice is saved with it. In code, a read takes the reader in its `readerId` option:
+
+```ts
+await tool.auditStream(stream, { ...options, readerId: 'simdCsv' });
+```
+
+A read with no `readerId` uses the tool's own reader, which is `csvCore` unless the tool is constructed with another:
 
 ```ts
 const tool = new Tool(toolConfigs, 'simdCsv');
 ```
+
+The preview always uses the tool's own reader, because it reads only the start of an item.
 
 `simd-csv` skips blank lines, treats a lone `\r` as text and reads on past a quote in the middle of a value. The `simdCsv` reader therefore takes from it only whole lines whose values are plain or properly quoted. `csv-core` reads the rest: a record cut by the end of a chunk, a malformed quote, a lone `\r`, and bytes that aren't valid UTF-8.
 
@@ -145,7 +153,7 @@ License data is updated each time `npm run document` is run, using [CycloneDX](h
 
 | Type       | Dependency                                                                                    | Version | License(s)                          | Document                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | :--------- | :-------------------------------------------------------------------------------------------- | :-----: | :---------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| JavaScript | [@dpuse/dpuse-shared](https://github.com/dpuse/dpuse-shared)                                  | 1.0.294 | MIT                                 | [LICENSE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/@dpuse/dpuse-shared@1.0.294-LICENSE.txt)                                                                                                                                                                                                                                                                                        |
+| JavaScript | [@dpuse/dpuse-shared](https://github.com/dpuse/dpuse-shared)                                  | 1.0.295 | MIT                                 | [LICENSE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/@dpuse/dpuse-shared@1.0.295-LICENSE.txt)                                                                                                                                                                                                                                                                                        |
 | JavaScript | [valibot](https://github.com/open-circle/valibot)                                             |  1.6.0  | MIT                                 | [LICENSE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/valibot@1.6.0-LICENSE.txt)                                                                                                                                                                                                                                                                                                      |
 | Rust       | [cfg-if](https://github.com/rust-lang/cfg-if)                                                 |  1.0.4  | MIT OR Apache-2.0                   | [LICENSE-APACHE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/cfg-if@1.0.4-LICENSE-APACHE) [LICENSE-MIT](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/cfg-if@1.0.4-LICENSE-MIT)                                                                                                                                                               |
 | Rust       | [console_error_panic_hook](https://github.com/rustwasm/console_error_panic_hook)              |  0.1.7  | Apache-2.0/MIT                      | [LICENSE-APACHE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/console_error_panic_hook@0.1.7-LICENSE-APACHE) [LICENSE-MIT](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/console_error_panic_hook@0.1.7-LICENSE-MIT)                                                                                                                           |
@@ -168,7 +176,7 @@ The dependency tree below shows how each package in the table above is reached �
 
 #### JavaScript
 
-- **[@dpuse/dpuse-shared](https://github.com/dpuse/dpuse-shared)** 1.0.294 — this month: 2026-12-26
+- **[@dpuse/dpuse-shared](https://github.com/dpuse/dpuse-shared)** 1.0.295 — this month: 2026-12-26
     - **[valibot](https://github.com/open-circle/valibot)** 1.6.0 — this month: 2026-12-04
 
 #### Rust
@@ -212,14 +220,14 @@ _Note: Sonda's Vite reports currently exclude CSS files, since Vite does not gen
 
 | Chunk/Module/File                                                     | Composition                                                                                     |
 | :-------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
-| **All 2 files**                                                       | 604.5&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;243.7&nbsp;kB                                               |
+| **All 2 files**                                                       | 604.6&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;243.7&nbsp;kB                                               |
 | **dist/dpuse_tool_rust_csv_core_parser-BQcPCR3c.js**                  | 566.6&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;234.8&nbsp;kB&nbsp;·&nbsp;93.7%&nbsp;of&nbsp;the&nbsp;build |
 | &nbsp;&nbsp;&nbsp;&nbsp;(Rust WebAssembly as base64, 411.9 kB binary) | `███████████████████░`&nbsp;96.9%&nbsp;·&nbsp;549.3&nbsp;kB                                     |
 | &nbsp;&nbsp;&nbsp;&nbsp;wasm → ….js                                   | `█░░░░░░░░░░░░░░░░░░░`&nbsp;2.9%&nbsp;·&nbsp;16.2&nbsp;kB                                       |
 | &nbsp;&nbsp;&nbsp;&nbsp;(bundler output, whitespace & JSON)           | `░░░░░░░░░░░░░░░░░░░░`&nbsp;0.2%&nbsp;·&nbsp;1.2&nbsp;kB                                        |
-| **dist/dpuse-tool-rust-csv-core-parser.es.js**                        | 37.9&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;8.9&nbsp;kB&nbsp;·&nbsp;6.3%&nbsp;of&nbsp;the&nbsp;build     |
-| &nbsp;&nbsp;&nbsp;&nbsp;@dpuse/dpuse-shared → dist/dpuse-shared.es.js | `██████████████░░░░░░`&nbsp;67.5%&nbsp;·&nbsp;25.6&nbsp;kB                                      |
-| &nbsp;&nbsp;&nbsp;&nbsp;src → index.ts                                | `█████░░░░░░░░░░░░░░░`&nbsp;23.4%&nbsp;·&nbsp;8.8&nbsp;kB                                       |
+| **dist/dpuse-tool-rust-csv-core-parser.es.js**                        | 38.0&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;8.9&nbsp;kB&nbsp;·&nbsp;6.3%&nbsp;of&nbsp;the&nbsp;build     |
+| &nbsp;&nbsp;&nbsp;&nbsp;@dpuse/dpuse-shared → dist/dpuse-shared.es.js | `█████████████░░░░░░░`&nbsp;67.3%&nbsp;·&nbsp;25.6&nbsp;kB                                      |
+| &nbsp;&nbsp;&nbsp;&nbsp;src → index.ts                                | `█████░░░░░░░░░░░░░░░`&nbsp;23.6%&nbsp;·&nbsp;9.0&nbsp;kB                                       |
 | &nbsp;&nbsp;&nbsp;&nbsp;(bundler output, whitespace & JSON)           | `██░░░░░░░░░░░░░░░░░░`&nbsp;9.1%&nbsp;·&nbsp;3.4&nbsp;kB                                        |
 
 Bars show each row's share of its output file.

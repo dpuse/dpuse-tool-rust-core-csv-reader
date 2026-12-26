@@ -1,7 +1,7 @@
 {
   "metadata": {
     "version": "0.14.0",
-    "generatedAt": "2026-12-26T13:10:41.068Z",
+    "generatedAt": "2026-12-26T15:21:00.479Z",
     "integration": "vite",
     "sources": false,
     "gzip": true,
@@ -21,7 +21,7 @@
       "name": "[unassigned]",
       "type": "other",
       "format": "other",
-      "uncompressed": 3526,
+      "uncompressed": 3530,
       "gzip": 178,
       "brotli": 0,
       "parent": "dist/dpuse-tool-rust-csv-core-parser.es.js"
@@ -48,8 +48,8 @@
       "kind": "asset",
       "name": "dist/dpuse-tool-rust-csv-core-parser.es.js",
       "type": "script",
-      "uncompressed": 38767,
-      "gzip": 9121,
+      "uncompressed": 38917,
+      "gzip": 9154,
       "brotli": 0
     },
     {
@@ -57,7 +57,7 @@
       "name": "node_modules/@dpuse/dpuse-shared/dist/dpuse-shared.es.js",
       "type": "script",
       "format": "esm",
-      "uncompressed": 83195
+      "uncompressed": 83489
     },
     {
       "kind": "chunk",
@@ -65,7 +65,7 @@
       "type": "script",
       "format": "esm",
       "uncompressed": 26184,
-      "gzip": 5771,
+      "gzip": 5766,
       "brotli": 0,
       "parent": "dist/dpuse-tool-rust-csv-core-parser.es.js"
     },
@@ -91,15 +91,15 @@
       "name": "src/index.ts",
       "type": "script",
       "format": "esm",
-      "uncompressed": 17450
+      "uncompressed": 17805
     },
     {
       "kind": "chunk",
       "name": "src/index.ts",
       "type": "script",
       "format": "esm",
-      "uncompressed": 9057,
-      "gzip": 3172,
+      "uncompressed": 9203,
+      "gzip": 3210,
       "brotli": 0,
       "parent": "dist/dpuse-tool-rust-csv-core-parser.es.js"
     }

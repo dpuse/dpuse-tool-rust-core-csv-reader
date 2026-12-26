@@ -9,6 +9,7 @@ import type { ConvertStreamOptions, ParsedRecord, ParseStreamOptions, ParseStrea
 import type { StreamAudit, ToolConfig } from '@dpuse/dpuse-shared';
 
 // ── Local Framework
+import * as rustBindings from '../rust/dpuse_tool_rust_csv_core_parser/pkg/dpuse_tool_rust_csv_core_parser.js';
 import type { ReaderId } from '@/index';
 import { listConvertedValues, Tool } from '@/index';
 
@@ -23,6 +24,10 @@ vi.mock('@dpuse/dpuse-shared', async (importOriginal) => {
         encodingId === 'cp850' ? Promise.resolve({ decode, encoding: 'cp850' }) : original.constructTextDecoder(encodingId, toolConfigs);
     return { ...original, constructTextDecoder: vi.fn(constructTextDecoder) };
 });
+
+// The Rust core runs as it is, with a spy on each of its exports. Both readers give the same records, so which one a
+// read was given can only be seen in what the core was handed.
+vi.mock('../rust/dpuse_tool_rust_csv_core_parser/pkg/dpuse_tool_rust_csv_core_parser.js', { spy: true });
 
 // ── Constants ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -75,6 +80,13 @@ function createByteStream(...chunks: Uint8Array[]): ReadableStream<Uint8Array> {
             controller.close();
         }
     });
+}
+
+// Reads everything a read yields and hands back what it returns.
+async function readToEnd<TReturn>(reading: AsyncGenerator<unknown, TReturn, undefined>): Promise<TReturn> {
+    let result = await reading.next();
+    while (result.done !== true) result = await reading.next();
+    return result.value;
 }
 
 // A column with only what a test says about how it is read.
@@ -797,6 +809,28 @@ describe('Tool readers', () => {
             'fetch',
             vi.fn(() => Promise.resolve(new Response(wasmBytes, { headers: { 'Content-Type': 'application/wasm' } })))
         );
+    });
+
+    // 44 is the comma the text is split on, and the value after it says whether the reader splits lines with 'simd-csv'.
+    it.each<[string, ReaderId, string | undefined, boolean]>([
+        ['the reader a read names', 'csvCore', 'simdCsv', true],
+        ['the reader a read names, over its own', 'simdCsv', 'csvCore', false],
+        ['its own reader when a read names none', 'simdCsv', undefined, true],
+        ['its own reader when a read names one it does not have', 'csvCore', 'other', false]
+    ])('reads with %s', async (_, toolReaderId, readerId, usesSimd) => {
+        const tool = new Tool(TOOL_CONFIGS, toolReaderId);
+        const options = { ...parseStreamOptions, readerId };
+
+        const bytes = encoder.encode('a,b\n');
+
+        await readToEnd(tool.parseStream(createByteStream(bytes), options));
+        const streamAudit = await readToEnd(tool.auditStream(createByteStream(bytes), { ...options, hasHeaders: true }));
+        streamAudit.discard();
+        await readToEnd(tool.convertStream(createByteStream(bytes), { ...options, columnConfigs: [], hasHeaders: true }));
+
+        expect(vi.mocked(rustBindings.RecordReader)).toHaveBeenLastCalledWith(44, usesSimd);
+        expect(vi.mocked(rustBindings.createRecordAuditor)).toHaveBeenLastCalledWith(44, usesSimd, true);
+        expect(vi.mocked(rustBindings.createRecordConverter)).toHaveBeenLastCalledWith(44, usesSimd, true, expect.any(Uint16Array), expect.any(Uint32Array), 10_000);
     });
 
     it.each([

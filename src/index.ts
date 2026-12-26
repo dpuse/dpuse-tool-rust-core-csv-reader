@@ -73,17 +73,18 @@ const state: { rustBindingsPromise: Promise<RustBindings> | undefined } = {
 
 /**
  * Parses delimited text with a Rust core compiled to WebAssembly. The stream's bytes are handed over a slice at a time,
- * which every browser supports. 'readerId' picks the reader: 'csvCore' reads every value with the 'csv-core' crate, and
- * 'simdCsv' splits whole lines with the 'simd-csv' crate and leaves 'csv-core' only what that cannot read.
+ * which every browser supports. A reader id picks the reader: 'csvCore' reads every value with the 'csv-core' crate, and
+ * 'simdCsv' splits whole lines with the 'simd-csv' crate and leaves 'csv-core' only what that cannot read. A read's own
+ * 'readerId' option is used when it names one of the two, and otherwise the one the tool was constructed with.
  */
 export class Tool implements ParserInterface {
+    private readonly defaultReaderId;
     private readonly toolConfigs;
-    private readonly usesSimd;
     readonly config = config;
 
     constructor(toolConfigs: ToolConfig[], readerId: ReaderId = 'csvCore') {
         this.toolConfigs = toolConfigs;
-        this.usesSimd = readerId === 'simdCsv';
+        this.defaultReaderId = readerId;
     }
 
     /**
@@ -94,7 +95,7 @@ export class Tool implements ParserInterface {
         const { RecordReader } = await loadRustBindings();
         const transcoder = await constructUtf8Transcoder(options.encodingId, this.toolConfigs);
         options.abortSignal.throwIfAborted();
-        const recordReader = new RecordReader(convertDelimiterToByte(options.valueDelimiterId), this.usesSimd);
+        const recordReader = new RecordReader(convertDelimiterToByte(options.valueDelimiterId), this.usesSimd(options.readerId));
         const recordsPerChunk = Math.max(1, Math.floor(options.chunkSize ?? DEFAULT_CHUNK_SIZE));
         const reader = stream.getReader();
         // The stream may not be tied to the signal, so an abort cancels the read rather than waiting for the next chunk.
@@ -158,7 +159,7 @@ export class Tool implements ParserInterface {
         const decoder = await constructTextDecoder(options.encodingId, this.toolConfigs);
         return await parseDelimitedPreview(bytes, options, decoder, async (preview, delimiter, isComplete): Promise<{ issues: SampleIssue[]; records: ParsedRecord[] }> => {
             const transcoder = await constructUtf8Transcoder(preview.encodingId, this.toolConfigs);
-            const recordReader = new RecordReader(convertDelimiterToByte(delimiter), this.usesSimd);
+            const recordReader = new RecordReader(convertDelimiterToByte(delimiter), this.usesSimd(undefined));
             try {
                 const records = unpackRecordBatch(recordReader.pushChunk(transcoder == null ? preview.bytes : transcoder.transcode(preview.bytes)));
                 if (transcoder != null) {
@@ -182,7 +183,7 @@ export class Tool implements ParserInterface {
         const { createRecordAuditor } = await loadRustBindings();
         const transcoder = await constructUtf8Transcoder(options.encodingId, this.toolConfigs);
         options.abortSignal.throwIfAborted();
-        const recordAuditor = createRecordAuditor(convertDelimiterToByte(options.valueDelimiterId), this.usesSimd, options.hasHeaders !== false);
+        const recordAuditor = createRecordAuditor(convertDelimiterToByte(options.valueDelimiterId), this.usesSimd(options.readerId), options.hasHeaders !== false);
         let isHandedOver = false;
         try {
             for await (const slice of readSlices(stream, transcoder, options.abortSignal)) yield { recordCount: recordAuditor.pushChunk(slice) };
@@ -230,7 +231,8 @@ export class Tool implements ParserInterface {
         const recordsPerChunk = Math.max(1, Math.floor(options.chunkSize ?? DEFAULT_CHUNK_SIZE));
         const kinds = Uint16Array.from(columnConfigs, buildColumnKind);
         const sourceIndexes = Uint32Array.from(columnConfigs, (columnConfig, columnIndex) => columnConfig.derivedFromColumnIndex ?? columnIndex);
-        const recordConverter = createRecordConverter(convertDelimiterToByte(options.valueDelimiterId), this.usesSimd, options.hasHeaders, kinds, sourceIndexes, recordsPerChunk);
+        const delimiter = convertDelimiterToByte(options.valueDelimiterId);
+        const recordConverter = createRecordConverter(delimiter, this.usesSimd(options.readerId), options.hasHeaders, kinds, sourceIndexes, recordsPerChunk);
         let isHeaderPending = options.hasHeaders;
         let unpackDuration = 0; // Taking the values out of WebAssembly is part of converting them, so it is timed with it.
         const takeChunk = (batch: RustModule.ConvertedBatch): ConvertedRecordsChunk => {
@@ -254,6 +256,12 @@ export class Tool implements ParserInterface {
         } finally {
             recordConverter.free();
         }
+    }
+
+    // A reader id from a read's options is one the user chose for some parser, so one this tool does not have is left
+    // for the tool's own.
+    private usesSimd(readerId: string | undefined): boolean {
+        return (readerId === 'csvCore' || readerId === 'simdCsv' ? readerId : this.defaultReaderId) === 'simdCsv';
     }
 }
 
