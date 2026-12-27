@@ -1,12 +1,12 @@
 //! The DPUse delimited text parser that reads with `csv-core`. This crate is the reader: it splits the bytes the
 //! browser hands over, a chunk at a time, into records. The audit and the conversion that read through it are in
-//! `dpuse-csv-parser-shared`, which every DPUse parser shares. A reader can be told to split whole lines with
+//! `dpuse-reader-shared`, which every DPUse parser shares. A reader can be told to split whole lines with
 //! `simd-csv` instead, in `simd.rs`, and then reads only what that cannot with `csv-core`.
 
 mod simd;
 
 use csv_core::{ReadFieldResult, Reader, ReaderBuilder};
-use dpuse_csv_parser_shared::{RecordAuditor, RecordBatch, RecordConverter, RecordCounts, RecordIssue, RecordSource, serialize_issues};
+use dpuse_reader_shared::{RecordAuditor, RecordBatch, RecordConverter, RecordCounts, RecordIssue, RecordSource, serialize_issues};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]

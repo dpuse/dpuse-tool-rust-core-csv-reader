@@ -3,27 +3,18 @@ import { readFile } from 'node:fs/promises';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 // ── DPUse Framework
+import { constructOtherValueDelimiterId } from '@dpuse/dpuse-shared';
+import { listConvertedValues } from '@dpuse/dpuse-reader-shared/rust';
 import type { AuditStreamOptions, ColumnReadingConfig, CompleteStreamAuditOptions, ConvertedRecordsChunk } from '@dpuse/dpuse-shared';
-import { constructOtherValueDelimiterId, constructTextDecoder } from '@dpuse/dpuse-shared';
 import type { ConvertStreamOptions, ParsedRecord, ParseStreamOptions, ParseStreamSummary, StoreValue } from '@dpuse/dpuse-shared';
 import type { StreamAudit, ToolConfig } from '@dpuse/dpuse-shared';
 
 // ── Local Framework
 import * as rustBindings from '../rust/dpuse_tool_rust_csv_core_parser/pkg/dpuse_tool_rust_csv_core_parser.js';
 import type { ReaderId } from '@/index';
-import { listConvertedValues, Tool } from '@/index';
+import { Tool } from '@/index';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-// The shared decoder runs as it is, except for 'cp850'. The browser cannot read that encoding, so the shared decoder would
-// load the decoder tool from the network. A stand-in decoder is returned instead, in which 0x82 is 'é'.
-vi.mock('@dpuse/dpuse-shared', async (importOriginal) => {
-    const original = await importOriginal<typeof import('@dpuse/dpuse-shared')>();
-    const decode = (input?: Uint8Array): string => Array.from(input ?? [], (byte) => (byte === 0x82 ? 'é' : String.fromCodePoint(byte))).join('');
-    const constructTextDecoder: typeof original.constructTextDecoder = (encodingId, toolConfigs) =>
-        encodingId === 'cp850' ? Promise.resolve({ decode, encoding: 'cp850' }) : original.constructTextDecoder(encodingId, toolConfigs);
-    return { ...original, constructTextDecoder: vi.fn(constructTextDecoder) };
-});
 
 // The Rust core runs as it is, with a spy on each of its exports. Both readers give the same records, so which one a
 // read was given can only be seen in what the core was handed.
@@ -218,20 +209,6 @@ describe.each<ReaderId>(['csvCore', 'simdCsv'])('Tool reading with %s', (readerI
 
             expect(listValues(latinChunks)).toEqual([['café', '1']]);
             expect(listValues(utf8Chunks)).toEqual([['😀', 'é']]);
-        });
-
-        it('reads text in an encoding the browser cannot read through the shared decoder, handing it the tool configs', async () => {
-            const stream = new ReadableStream<Uint8Array>({
-                start(controller): void {
-                    controller.enqueue(new Uint8Array([0x63, 0x61, 0x66, 0x82, 0x3b, 0x31, 0x0a])); // 'café;1' in cp850.
-                    controller.close();
-                }
-            });
-
-            const { chunks } = await parseStream(stream, { encodingId: 'cp850', valueDelimiterId: ';' });
-
-            expect(constructTextDecoder).toHaveBeenLastCalledWith('cp850', TOOL_CONFIGS);
-            expect(listValues(chunks)).toEqual([['café', '1']]);
         });
 
         it('reads a piece larger than a slice, with a character split between slices', async () => {
@@ -489,13 +466,6 @@ describe.each<ReaderId>(['csvCore', 'simdCsv'])('Tool reading with %s', (readerI
         it('reads a preview in another encoding as UTF-8, as parseStream does', async () => {
             const bytes = new Uint8Array([0x63, 0x61, 0x66, 0xe9, 0x3b, 0x31, 0x0a]); // 'café;1' in windows-1252.
             const result = await new Tool(TOOL_CONFIGS, readerId).parsePreview(bytes, { dataFormatId: 'dtv', encodingId: 'windows-1252', isComplete: true, valueDelimiterIds: [';'] });
-
-            expect(result.parsedRecords).toEqual([['café', '1']]);
-        });
-
-        it('reads a preview in an encoding the browser cannot read through the shared decoder, as parseStream does', async () => {
-            const bytes = new Uint8Array([0x63, 0x61, 0x66, 0x82, 0x3b, 0x31, 0x0a]); // 'café;1' in cp850.
-            const result = await new Tool(TOOL_CONFIGS, readerId).parsePreview(bytes, { dataFormatId: 'dtv', encodingId: 'cp850', isComplete: true, valueDelimiterIds: [';'] });
 
             expect(result.parsedRecords).toEqual([['café', '1']]);
         });

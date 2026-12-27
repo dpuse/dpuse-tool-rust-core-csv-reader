@@ -34,13 +34,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "dpuse-csv-parser-shared"
+name = "dpuse-reader-shared"
 version = "0.1.0"
+source = "git+https://github.com/dpuse/dpuse-reader-shared?rev=e3e185b5362adb374f3e707864eb2b1512158378#e3e185b5362adb374f3e707864eb2b1512158378"
 dependencies = [
  "rustc-hash",
  "serde",
  "serde-wasm-bindgen",
- "serde_json",
  "wasm-bindgen",
 ]
 
@@ -50,17 +50,11 @@ version = "0.1.0"
 dependencies = [
  "console_error_panic_hook",
  "csv-core",
- "dpuse-csv-parser-shared",
+ "dpuse-reader-shared",
  "memchr",
  "simd-csv",
  "wasm-bindgen",
 ]
-
-[[package]]
-name = "itoa"
-version = "1.0.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "js-sys"
@@ -156,19 +150,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "serde_json"
-version = "1.0.157"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
-dependencies = [
- "itoa",
- "memchr",
- "serde",
- "serde_core",
- "zmij",
-]
-
-[[package]]
 name = "simd-csv"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -238,9 +219,3 @@ checksum = "75a326b8c223ee17883a4251907455a2431acc2791c98c26279376490c378c16"
 dependencies = [
  "unicode-ident",
 ]
-
-[[package]]
-name = "zmij"
-version = "1.0.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
