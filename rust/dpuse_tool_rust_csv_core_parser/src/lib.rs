@@ -1,9 +1,6 @@
-//! The DPUse delimited text parser that reads with `csv-core`. This crate is the reader: it splits the bytes the
-//! browser hands over, a chunk at a time, into records. The audit and the conversion that read through it are in
-//! `dpuse-reader-shared`, which every DPUse parser shares. A reader can be told to split whole lines with
-//! `simd-csv` instead, in `simd.rs`, and then reads only what that cannot with `csv-core`.
-
-mod simd;
+//! The DPUse delimited text parser that reads with `csv-core`. This crate is the record parser: it splits the bytes
+//! the browser hands over, a chunk at a time, into records. The audit and the conversion that read through it are in
+//! `dpuse-reader-shared`, which every DPUse parser shares.
 
 use csv_core::{ReadFieldResult, Reader, ReaderBuilder};
 use dpuse_reader_shared::{RecordAuditor, RecordBatch, RecordConverter, RecordCounts, RecordIssue, RecordSource, serialize_issues};
@@ -15,7 +12,7 @@ pub fn init() {
     console_error_panic_hook::set_once();
 }
 
-/// Where the reader is in the quotes of the value being read. `csv-core` reads any text without complaint, so the
+/// Where the parser is in the quotes of the value being read. `csv-core` reads any text without complaint, so the
 /// quotes are followed here as well, to find the values csv-parse would refuse.
 #[derive(Clone, Copy, PartialEq)]
 enum QuoteState {
@@ -32,11 +29,9 @@ enum QuoteState {
 /// when its first character is the quote. A record with a malformed value is left out and reported as an issue, as
 /// csv-parse does when told to skip records with errors, so one bad record does not spoil the read.
 #[wasm_bindgen]
-pub struct RecordReader {
+pub struct RecordParser {
     reader: Reader,
     delimiter: u8,
-    uses_simd: bool, // Whole lines are split with `simd-csv`, and `csv-core` reads only what that leaves.
-    unescaped_value: String, // Working storage for a quoted value read with `simd-csv` that holds an escaped quote.
     field_output: Vec<u8>, // Working storage `csv-core` writes each part of a field into.
     field_bytes: Vec<u8>, // The field being read, which can span chunks.
     is_bom_checked: bool,
@@ -74,14 +69,12 @@ const MAX_KEPT_ISSUE_COUNT: usize = 100; // As dpuse-shared's 'MAX_KEPT_ISSUE_CO
 const MAX_ISSUE_VALUE_LENGTH: usize = 50; // As 'dpuse-tool-adaltas-csv-parser' cuts a value shown with an issue, so both parsers show the same.
 
 #[wasm_bindgen]
-impl RecordReader {
+impl RecordParser {
     #[wasm_bindgen(constructor)]
-    pub fn new(delimiter: u8, uses_simd: bool) -> RecordReader {
-        RecordReader {
+    pub fn new(delimiter: u8) -> RecordParser {
+        RecordParser {
             reader: ReaderBuilder::new().delimiter(delimiter).quote(QUOTE).build(),
             delimiter,
-            uses_simd,
-            unescaped_value: String::new(),
             field_output: vec![0; 1024],
             field_bytes: Vec::new(),
             is_bom_checked: false,
@@ -117,7 +110,7 @@ impl RecordReader {
     pub fn push_chunk(&mut self, chunk: &[u8]) -> RecordBatch {
         self.byte_count += chunk.len() as f64;
         if self.is_bom_checked {
-            self.read_chunk(chunk);
+            self.read(chunk, false);
         } else {
             self.leading_bytes.extend_from_slice(chunk);
             if self.leading_bytes.len() >= BYTE_ORDER_MARK.len() {
@@ -198,24 +191,16 @@ impl RecordReader {
     }
 }
 
-impl RecordReader {
+impl RecordParser {
     // A byte order mark is left out, as 'TextDecoder' leaves it out of the text csv-parse reads.
     fn read_leading_bytes(&mut self) {
         self.is_bom_checked = true;
         let leading_bytes = core::mem::take(&mut self.leading_bytes);
         let start = if leading_bytes.starts_with(&BYTE_ORDER_MARK) { BYTE_ORDER_MARK.len() } else { 0 };
-        self.read_chunk(&leading_bytes[start..]);
+        self.read(&leading_bytes[start..], false);
     }
 
-    fn read_chunk(&mut self, chunk: &[u8]) {
-        if self.uses_simd {
-            self.read_with_simd(chunk);
-        } else {
-            self.read(chunk, false);
-        }
-    }
-
-    // Lines are counted as the bytes are read into values, not a chunk at a time, so `line_count` is the line the reader
+    // Lines are counted as the bytes are read into values, not a chunk at a time, so `line_count` is the line the parser
     // is on when it finds a problem.
     fn read(&mut self, input: &[u8], is_final: bool) {
         let checked_text = CheckedText::new(input);
@@ -605,13 +590,13 @@ impl<'a> CheckedText<'a> {
 }
 
 // The auditor and the converter read through this, so they are the same code in every parser.
-impl RecordSource for RecordReader {
+impl RecordSource for RecordParser {
     fn push_chunk(&mut self, chunk: &[u8]) -> RecordBatch {
-        RecordReader::push_chunk(self, chunk)
+        RecordParser::push_chunk(self, chunk)
     }
 
     fn finish(&mut self, is_complete: bool) -> RecordBatch {
-        RecordReader::finish(self, is_complete)
+        RecordParser::finish(self, is_complete)
     }
 
     fn counts(&self) -> RecordCounts {
@@ -631,17 +616,17 @@ impl RecordSource for RecordReader {
     }
 }
 
-/// An auditor that reads with this parser's reader, which splits whole lines with `simd-csv` when 'uses_simd' is set.
-/// 'holds_leading_record' keeps the first record out of the counts until the auditor is told whether it is data.
+/// An auditor that reads with this crate's record parser. 'holds_leading_record' keeps the first record out of the
+/// counts until the auditor is told whether it is data.
 #[wasm_bindgen(js_name = createRecordAuditor)]
-pub fn create_record_auditor(delimiter: u8, uses_simd: bool, holds_leading_record: bool) -> RecordAuditor {
-    RecordAuditor::new(Box::new(RecordReader::new(delimiter, uses_simd)), holds_leading_record)
+pub fn create_record_auditor(delimiter: u8, holds_leading_record: bool) -> RecordAuditor {
+    RecordAuditor::new(Box::new(RecordParser::new(delimiter)), holds_leading_record)
 }
 
-/// A converter that reads with this parser's reader, which splits whole lines with `simd-csv` when 'uses_simd' is
-/// set. 'kinds' says how each column is read and 'source_indexes' which value of a record it reads.
-/// 'skips_leading_record' leaves out a header, and records are gathered until there are 'records_per_batch' of them.
+/// A converter that reads with this crate's record parser. 'kinds' says how each column is read and 'source_indexes'
+/// which value of a record it reads. 'skips_leading_record' leaves out a header, and records are gathered until there
+/// are 'records_per_batch' of them.
 #[wasm_bindgen(js_name = createRecordConverter)]
-pub fn create_record_converter(delimiter: u8, uses_simd: bool, skips_leading_record: bool, kinds: &[u16], source_indexes: &[u32], records_per_batch: u32) -> RecordConverter {
-    RecordConverter::new(Box::new(RecordReader::new(delimiter, uses_simd)), skips_leading_record, kinds, source_indexes, records_per_batch)
+pub fn create_record_converter(delimiter: u8, skips_leading_record: bool, kinds: &[u16], source_indexes: &[u32], records_per_batch: u32) -> RecordConverter {
+    RecordConverter::new(Box::new(RecordParser::new(delimiter)), skips_leading_record, kinds, source_indexes, records_per_batch)
 }

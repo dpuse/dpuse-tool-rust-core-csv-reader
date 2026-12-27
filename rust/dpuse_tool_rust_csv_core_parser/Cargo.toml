@@ -14,7 +14,5 @@ wasm-bindgen = "0.2"
 csv-core = "0.1"
 # The audit, the conversion and the batches, which every parser shares. The TypeScript that unpacks the batches comes
 # from the same repository through npm, so the two are moved to a new version together.
-dpuse-reader-shared = { git = "https://github.com/dpuse/dpuse-reader-shared", rev = "e3e185b5362adb374f3e707864eb2b1512158378" }
+dpuse-reader-shared = { git = "https://github.com/dpuse/dpuse-reader-shared", tag = "v1.0.2" }
 console_error_panic_hook = "0.1"
-memchr = "2" # Finds the line endings and quotes the SIMD reader works between.
-simd-csv = "0.19" # The second reader, which splits whole lines into values many bytes at a time.

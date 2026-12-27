@@ -29,38 +29,10 @@ A high-performance CSV parsing tool with a Rust/WebAssembly core for the Data Po
 ## Features
 
 - **High Performance**: Rust/WASM core using `csv-core` for efficient parsing
-- **Two Readers**: Reads with `csv-core` by default, or splits whole lines with `simd-csv`
 - **Parse, Audit and Convert**: Records as text, a column-by-column audit, or values read as each column's type
 - **Every Browser**: Reads the stream a chunk at a time, which Chromium, Firefox and Safari all support
 - **Single Load**: Dynamically loaded once and shared across all connectors
 - **Memory Efficient**: Streaming architecture processes large files without loading entire content into memory
-
-## Readers
-
-The Rust core has two readers, and both give the same records, counts and issues. The audit and the conversion are the same code whichever reader is used.
-
-| Reader    | How it reads                                                                                                   | Best for                           |
-| --------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `csvCore` | Every value with [csv-core](https://github.com/BurntSushi/rust-csv), behind fast paths for the usual values.   | Short values, such as numbers.     |
-| `simdCsv` | Whole lines with [simd-csv](https://github.com/medialab/simd-csv), and `csv-core` for anything it can't trust. | Long values, such as running text. |
-
-`csvCore` is the default. In the DPUse app, the **Reader** select beside the parser chooses the reader for a data view, and the choice is saved with it. In code, a read takes the reader in its `readerId` option:
-
-```ts
-await tool.auditStream(stream, { ...options, readerId: 'simdCsv' });
-```
-
-A read with no `readerId` uses the tool's own reader, which is `csvCore` unless the tool is constructed with another:
-
-```ts
-const tool = new Tool(toolConfigs, 'simdCsv');
-```
-
-The preview always uses the tool's own reader, because it reads only the start of an item.
-
-`simd-csv` skips blank lines, treats a lone `\r` as text and reads on past a quote in the middle of a value. The `simdCsv` reader therefore takes from it only whole lines whose values are plain or properly quoted. `csv-core` reads the rest: a record cut by the end of a chunk, a malformed quote, a lone `\r`, and bytes that aren't valid UTF-8.
-
-Measured in Chrome on a 198 MB file of short numbers, `simdCsv` parsed about 13% slower than `csvCore`. On a 144 MB file of long text it parsed about 26% faster. In WebAssembly, `simd-csv` searches for delimiters without SIMD instructions, which it only uses on x86-64 and ARM.
 
 <!-- USAGE_START -->
 
@@ -177,7 +149,6 @@ License data is updated each time `npm run document` is run, using [CycloneDX](h
 | Rust       | [serde](https://github.com/serde-rs/serde)                                                    | 1.0.228 | MIT OR Apache-2.0                   | [LICENSE-APACHE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/serde@1.0.228-LICENSE-APACHE) [LICENSE-MIT](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/serde@1.0.228-LICENSE-MIT)                                                                                                                                                             |
 | Rust       | [serde_core](https://github.com/serde-rs/serde)                                               | 1.0.228 | MIT OR Apache-2.0                   | [LICENSE-APACHE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/serde_core@1.0.228-LICENSE-APACHE) [LICENSE-MIT](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/serde_core@1.0.228-LICENSE-MIT)                                                                                                                                                   |
 | Rust       | [serde-wasm-bindgen](https://github.com/RReverser/serde-wasm-bindgen)                         |  0.6.5  | MIT                                 | [LICENSE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/serde-wasm-bindgen@0.6.5-LICENSE)                                                                                                                                                                                                                                                                                               |
-| Rust       | [simd-csv](https://github.com/medialab/simd-csv)                                              | 0.19.0  | MIT                                 | [LICENSE.txt](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/simd-csv@0.19.0-LICENSE.txt)                                                                                                                                                                                                                                                                                                |
 | Rust       | [unicode-ident](https://github.com/dtolnay/unicode-ident)                                     | 1.0.24  | (MIT OR Apache-2.0) AND Unicode-3.0 | [LICENSE-APACHE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/unicode-ident@1.0.24-LICENSE-APACHE) [LICENSE-MIT](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/unicode-ident@1.0.24-LICENSE-MIT) [LICENSE-UNICODE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/unicode-ident@1.0.24-LICENSE-UNICODE) |
 | Rust       | [wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen)                                  | 0.2.114 | MIT OR Apache-2.0                   | [LICENSE-APACHE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/wasm-bindgen@0.2.114-LICENSE-APACHE) [LICENSE-MIT](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/wasm-bindgen@0.2.114-LICENSE-MIT)                                                                                                                                               |
 | Rust       | [wasm-bindgen-shared](https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared) | 0.2.114 | MIT OR Apache-2.0                   | [LICENSE-APACHE](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/wasm-bindgen-shared@0.2.114-LICENSE-APACHE) [LICENSE-MIT](https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/blob/main/licenses/downloads/wasm-bindgen-shared@0.2.114-LICENSE-MIT)                                                                                                                                 |
@@ -228,9 +199,6 @@ The dependency tree below shows how each package in the table above is reached �
             - **[serde](https://github.com/serde-rs/serde)** 1.0.228 — 15 mths ago: 2025-09-27 ⚠️ → latest: 1.0.230 — this month: 2026-12-08 ❗
             - **[wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen)** 0.2.114 — 10 mths ago: 2026-02-27 ⚠️ → latest: 0.2.131 — this month: 2026-12-24 ❗
         - **[wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen)** 0.2.114 — 10 mths ago: 2026-02-27 ⚠️ → latest: 0.2.131 — this month: 2026-12-24 ❗
-    - **[memchr](https://github.com/BurntSushi/memchr)** 2.8.4 — this month: 2026-12-06
-    - **[simd-csv](https://github.com/medialab/simd-csv)** 0.19.0 — this month: 2026-11-30
-        - **[memchr](https://github.com/BurntSushi/memchr)** 2.8.4 — this month: 2026-12-06
     - **[wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen)** 0.2.114 — 10 mths ago: 2026-02-27 ⚠️ → latest: 0.2.131 — this month: 2026-12-24 ❗
 
 <!-- DEPENDENCY_LICENSES_END -->
@@ -245,15 +213,15 @@ _Note: Sonda's Vite reports currently exclude CSS files, since Vite does not gen
 
 | Chunk/Module/File                                                                                                   | Composition                                                                                     |
 | :------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------- |
-| **All 2 files**                                                                                                     | 605.6&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;244.0&nbsp;kB                                               |
-| **dist/dpuse_tool_rust_csv_core_parser-DUjkPtcZ.js**                                                                | 567.6&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;235.0&nbsp;kB&nbsp;·&nbsp;93.7%&nbsp;of&nbsp;the&nbsp;build |
-| &nbsp;&nbsp;&nbsp;&nbsp;(Rust WebAssembly as base64, 412.6 kB binary)                                               | `███████████████████░`&nbsp;96.9%&nbsp;·&nbsp;550.2&nbsp;kB                                     |
+| **All 2 files**                                                                                                     | 593.3&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;238.9&nbsp;kB                                               |
+| **dist/dpuse_tool_rust_csv_core_parser-DgkLCIdZ.js**                                                                | 555.6&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;230.1&nbsp;kB&nbsp;·&nbsp;93.6%&nbsp;of&nbsp;the&nbsp;build |
+| &nbsp;&nbsp;&nbsp;&nbsp;(Rust WebAssembly as base64, 403.6 kB binary)                                               | `███████████████████░`&nbsp;96.9%&nbsp;·&nbsp;538.2&nbsp;kB                                     |
 | &nbsp;&nbsp;&nbsp;&nbsp;wasm → ….js                                                                                 | `█░░░░░░░░░░░░░░░░░░░`&nbsp;2.9%&nbsp;·&nbsp;16.2&nbsp;kB                                       |
 | &nbsp;&nbsp;&nbsp;&nbsp;(bundler output, whitespace & JSON)                                                         | `░░░░░░░░░░░░░░░░░░░░`&nbsp;0.2%&nbsp;·&nbsp;1.2&nbsp;kB                                        |
-| **dist/dpuse-tool-rust-csv-core-parser.es.js**                                                                      | 38.0&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;8.9&nbsp;kB&nbsp;·&nbsp;6.3%&nbsp;of&nbsp;the&nbsp;build     |
-| &nbsp;&nbsp;&nbsp;&nbsp;@dpuse/dpuse-shared → dist/dpuse-shared.es.js                                               | `██████████████░░░░░░`&nbsp;68.0%&nbsp;·&nbsp;25.9&nbsp;kB                                      |
-| &nbsp;&nbsp;&nbsp;&nbsp;@dpuse/dpuse-reader-shared → <abbr title="dist/rust/index.es.js">…t/rust/index.es.js</abbr> | `████░░░░░░░░░░░░░░░░`&nbsp;19.6%&nbsp;·&nbsp;7.4&nbsp;kB                                       |
-| &nbsp;&nbsp;&nbsp;&nbsp;src → index.ts                                                                              | `█░░░░░░░░░░░░░░░░░░░`&nbsp;3.2%&nbsp;·&nbsp;1.2&nbsp;kB                                        |
+| **dist/dpuse-tool-rust-csv-core-parser.es.js**                                                                      | 37.7&nbsp;kB&nbsp;·&nbsp;gzip&nbsp;8.8&nbsp;kB&nbsp;·&nbsp;6.4%&nbsp;of&nbsp;the&nbsp;build     |
+| &nbsp;&nbsp;&nbsp;&nbsp;@dpuse/dpuse-shared → dist/dpuse-shared.es.js                                               | `██████████████░░░░░░`&nbsp;68.6%&nbsp;·&nbsp;25.9&nbsp;kB                                      |
+| &nbsp;&nbsp;&nbsp;&nbsp;@dpuse/dpuse-reader-shared → <abbr title="dist/rust/index.es.js">…t/rust/index.es.js</abbr> | `████░░░░░░░░░░░░░░░░`&nbsp;19.8%&nbsp;·&nbsp;7.4&nbsp;kB                                       |
+| &nbsp;&nbsp;&nbsp;&nbsp;src → index.ts                                                                              | `░░░░░░░░░░░░░░░░░░░░`&nbsp;2.4%&nbsp;·&nbsp;938&nbsp;B                                         |
 | &nbsp;&nbsp;&nbsp;&nbsp;(bundler output, whitespace & JSON)                                                         | `██░░░░░░░░░░░░░░░░░░`&nbsp;9.2%&nbsp;·&nbsp;3.5&nbsp;kB                                        |
 
 Bars show each row's share of its output file.

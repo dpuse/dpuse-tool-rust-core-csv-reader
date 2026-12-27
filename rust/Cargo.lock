@@ -36,7 +36,7 @@ dependencies = [
 [[package]]
 name = "dpuse-reader-shared"
 version = "0.1.0"
-source = "git+https://github.com/dpuse/dpuse-reader-shared?rev=e3e185b5362adb374f3e707864eb2b1512158378#e3e185b5362adb374f3e707864eb2b1512158378"
+source = "git+https://github.com/dpuse/dpuse-reader-shared?tag=v1.0.2#b68ef91bc324ce9b8b1f5f67d30fac39cb5607df"
 dependencies = [
  "rustc-hash",
  "serde",
@@ -51,8 +51,6 @@ dependencies = [
  "console_error_panic_hook",
  "csv-core",
  "dpuse-reader-shared",
- "memchr",
- "simd-csv",
  "wasm-bindgen",
 ]
 
@@ -147,15 +145,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
-]
-
-[[package]]
-name = "simd-csv"
-version = "0.19.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1baec7903b952a258ac20c442b14b56eee3501e1f827c6611ac269d729f926c0"
-dependencies = [
- "memchr",
 ]
 
 [[package]]
