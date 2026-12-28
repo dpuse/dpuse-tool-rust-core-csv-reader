@@ -1,7 +1,7 @@
 {
   "metadata": {
     "version": "0.15.0",
-    "generatedAt": "2026-12-28T10:18:11.634Z",
+    "generatedAt": "2026-12-28T13:36:32.092Z",
     "integration": "vite",
     "sources": false,
     "gzip": true,
@@ -32,16 +32,16 @@
       "type": "other",
       "format": "other",
       "uncompressed": 1232,
-      "gzip": 185,
+      "gzip": 183,
       "brotli": 0,
-      "parent": "dist/dpuse_tool_rust_core_csv_reader-D9WHzuxb.js"
+      "parent": "dist/dpuse_tool_rust_core_csv_reader-BAIb2ZOe.js"
     },
     {
       "kind": "asset",
-      "name": "dist/dpuse_tool_rust_core_csv_reader-D9WHzuxb.js",
+      "name": "dist/dpuse_tool_rust_core_csv_reader-BAIb2ZOe.js",
       "type": "script",
       "uncompressed": 573211,
-      "gzip": 236244,
+      "gzip": 236237,
       "brotli": 0
     },
     {
@@ -82,7 +82,7 @@
       "type": "script",
       "format": "esm",
       "uncompressed": 26936,
-      "gzip": 5964,
+      "gzip": 5965,
       "brotli": 0,
       "parent": "dist/dpuse-tool-rust-core-csv-reader.es.js"
     },
@@ -99,9 +99,9 @@
       "type": "script",
       "format": "esm",
       "uncompressed": 571979,
-      "gzip": 236059,
+      "gzip": 236054,
       "brotli": 0,
-      "parent": "dist/dpuse_tool_rust_core_csv_reader-D9WHzuxb.js"
+      "parent": "dist/dpuse_tool_rust_core_csv_reader-BAIb2ZOe.js"
     },
     {
       "kind": "filesystem",
@@ -116,7 +116,7 @@
       "type": "script",
       "format": "esm",
       "uncompressed": 1127,
-      "gzip": 488,
+      "gzip": 487,
       "brotli": 0,
       "parent": "dist/dpuse-tool-rust-core-csv-reader.es.js"
     }
@@ -136,7 +136,7 @@
     },
     {
       "kind": "entrypoint",
-      "source": "dist/dpuse_tool_rust_core_csv_reader-D9WHzuxb.js",
+      "source": "dist/dpuse_tool_rust_core_csv_reader-BAIb2ZOe.js",
       "target": "rust/dpuse_tool_rust_core_csv_reader/pkg/dpuse_tool_rust_core_csv_reader.js",
       "original": null
     }
