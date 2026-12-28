@@ -82,9 +82,11 @@ export class Tool implements ParserInterface {
 async function loadRustCore(): Promise<RustCore> {
     const { createRecordAuditor, createRecordConverter, RecordParser } = await loadRustBindings();
     return {
-        constructRecordAuditor: createRecordAuditor,
-        constructRecordConverter: createRecordConverter,
-        constructRecordParser: (delimiter) => new RecordParser(delimiter)
+        constructRecordAuditor: (delimiter, shouldHoldLeadingRecord, { comment, escape, quote }) =>
+            createRecordAuditor(delimiter, shouldHoldLeadingRecord, quote, escape, comment),
+        constructRecordConverter: (delimiter, hasHeaders, kinds, sourceIndexes, recordsPerChunk, { comment, escape, quote }) =>
+            createRecordConverter(delimiter, hasHeaders, kinds, sourceIndexes, recordsPerChunk, quote, escape, comment),
+        constructRecordParser: (delimiter, { comment, escape, quote }) => new RecordParser(delimiter, quote, escape, comment)
     };
 }
 

@@ -3,9 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 // ── DPUse Framework
-import { constructOtherValueDelimiterId } from '@dpuse/dpuse-shared';
+import type { DelimitedTextReadingConfig } from '@dpuse/dpuse-shared';
 import { listConvertedValues } from '@dpuse/dpuse-reader-shared/rust';
 import type { AuditStreamOptions, ColumnReadingConfig, CompleteStreamAuditOptions, ConvertedRecordsChunk } from '@dpuse/dpuse-shared';
+import { constructOtherValueDelimiterId, DEFAULT_DELIMITED_TEXT_READING_CONFIG } from '@dpuse/dpuse-shared';
 import type { ConvertStreamOptions, ParsedRecord, ParseStreamOptions, ParseStreamSummary, StoreValue } from '@dpuse/dpuse-shared';
 import type { StreamAudit, ToolConfig } from '@dpuse/dpuse-shared';
 
@@ -759,9 +760,9 @@ describe('Tool reading text split into chunks', () => {
     const parseStreamOptions = { abortSignal: new AbortController().signal, chunkSize: undefined, dataFormatId: 'dtv', encodingId: 'utf-8', valueDelimiterId: ',' } as const;
     const encoder = new TextEncoder();
 
-    async function parseStream(chunks: Uint8Array[]): Promise<{ records: ParsedRecord[]; summary: ParseStreamSummary }> {
+    async function parseStream(chunks: Uint8Array[], delimitedTextReadingConfig?: DelimitedTextReadingConfig): Promise<{ records: ParsedRecord[]; summary: ParseStreamSummary }> {
         const records: ParsedRecord[] = [];
-        const parsing = new Tool(TOOL_CONFIGS).parseStream(createByteStream(...chunks), parseStreamOptions);
+        const parsing = new Tool(TOOL_CONFIGS).parseStream(createByteStream(...chunks), { ...parseStreamOptions, delimitedTextReadingConfig });
         let result = await parsing.next();
         while (result.done !== true) {
             records.push(...result.value.records);
@@ -778,7 +779,7 @@ describe('Tool reading text split into chunks', () => {
         );
     });
 
-    // 44 is the comma the text is split on.
+    // 44 is the comma the text is split on, and 34 the '"' values are quoted with when the user chooses nothing.
     it('hands the Rust core the value delimiter of each read', async () => {
         const tool = new Tool(TOOL_CONFIGS);
         const bytes = encoder.encode('a,b\n');
@@ -788,9 +789,101 @@ describe('Tool reading text split into chunks', () => {
         streamAudit.discard();
         await readToEnd(tool.convertStream(createByteStream(bytes), { ...parseStreamOptions, columnConfigs: [], hasHeaders: true }));
 
-        expect(vi.mocked(rustBindings.RecordParser)).toHaveBeenLastCalledWith(44);
-        expect(vi.mocked(rustBindings.createRecordAuditor)).toHaveBeenLastCalledWith(44, true);
-        expect(vi.mocked(rustBindings.createRecordConverter)).toHaveBeenLastCalledWith(44, true, expect.any(Uint16Array), expect.any(Uint32Array), 10_000);
+        expect(vi.mocked(rustBindings.RecordParser)).toHaveBeenLastCalledWith(44, 34, undefined, undefined);
+        expect(vi.mocked(rustBindings.createRecordAuditor)).toHaveBeenLastCalledWith(44, true, 34, undefined, undefined);
+        expect(vi.mocked(rustBindings.createRecordConverter)).toHaveBeenLastCalledWith(44, true, expect.any(Uint16Array), expect.any(Uint32Array), 10_000, 34, undefined, undefined);
+    });
+
+    // 39 is the single quote, 92 the backslash and 35 the hash.
+    it('hands the Rust core the quote, escape and comment characters the user chose, for every kind of read, and each read leaves the comments out', async () => {
+        const tool = new Tool(TOOL_CONFIGS);
+        const bytes = encoder.encode("#note\nName,Amount\n'Ada, L',1\n#more\n'Lin',2\n");
+        const options = { ...parseStreamOptions, delimitedTextReadingConfig: { ...DEFAULT_DELIMITED_TEXT_READING_CONFIG, commentCharacter: '#', escapeCharacter: '\\', quoteCharacter: "'" } };
+
+        const parseSummary = await readToEnd(tool.parseStream(createByteStream(bytes), options));
+        const streamAudit = await readToEnd(tool.auditStream(createByteStream(bytes), { ...options, hasHeaders: true }));
+        const convertSummary = await readToEnd(tool.convertStream(createByteStream(bytes), { ...options, columnConfigs: [], hasHeaders: true }));
+
+        expect(vi.mocked(rustBindings.RecordParser)).toHaveBeenLastCalledWith(44, 39, 92, 35);
+        expect(vi.mocked(rustBindings.createRecordAuditor)).toHaveBeenLastCalledWith(44, true, 39, 92, 35);
+        expect(vi.mocked(rustBindings.createRecordConverter)).toHaveBeenLastCalledWith(44, true, expect.any(Uint16Array), expect.any(Uint32Array), 10_000, 39, 92, 35);
+        expect(parseSummary).toMatchObject({ commentLineCount: 2, issueCount: 0, lineCount: 6, recordCount: 3 }); // Five lines of text, and the empty one after the last line ending.
+        expect(streamAudit.leadingRecord).toEqual(['Name', 'Amount']);
+        expect(streamAudit.summary).toMatchObject({ commentLineCount: 2, issueCount: 0, recordCount: 3 });
+        streamAudit.discard();
+        expect(convertSummary).toMatchObject({ commentLineCount: 2, issueCount: 0, recordCount: 3 });
+    });
+
+    it('reads a preview with the characters the user chose', async () => {
+        const delimitedTextReadingConfig = { ...DEFAULT_DELIMITED_TEXT_READING_CONFIG, commentCharacter: '#', quoteCharacter: "'" };
+        const bytes = encoder.encode("#note\n'a;b';c\n1;2\n");
+
+        const result = await new Tool(TOOL_CONFIGS).parsePreview(bytes, { dataFormatId: 'dtv', delimitedTextReadingConfig, encodingId: 'utf-8', isComplete: true, valueDelimiterIds: [',', ';'] });
+
+        expect(result).toMatchObject({
+            issues: [],
+            parsedRecords: [
+                ['a;b', 'c'],
+                ['1', '2']
+            ],
+            valueDelimiterId: ';'
+        });
+    });
+
+    it.each([
+        [
+            'a quote character of the user’s',
+            { ...DEFAULT_DELIMITED_TEXT_READING_CONFIG, quoteCharacter: "'" },
+            "'a,b',\"c\n'x''y',z\n'',\n",
+            [
+                ['a,b', '"c'],
+                ["x'y", 'z'],
+                ['', null]
+            ],
+            { issueCount: 0 }
+        ],
+        [
+            'no quote character, so a quote is part of its value',
+            { ...DEFAULT_DELIMITED_TEXT_READING_CONFIG, quoteCharacter: '' },
+            '"a,b"\n1,"2\nx"y,""\n',
+            [
+                ['"a', 'b"'],
+                ['1', '"2'],
+                ['x"y', '""']
+            ],
+            { issueCount: 0 }
+        ],
+        [
+            'an escape character, after which a quote written twice ends the value',
+            { ...DEFAULT_DELIMITED_TEXT_READING_CONFIG, escapeCharacter: '\\' },
+            '"a\\"b",c\\d\n"x\\\\",y\n"p""q",1\n2,3\n',
+            [
+                ['a"b', 'c\\d'],
+                ['x\\', 'y'],
+                ['2', '3']
+            ],
+            { issueCount: 1 }
+        ],
+        [
+            'comment lines, which are left out and counted',
+            { ...DEFAULT_DELIMITED_TEXT_READING_CONFIG, commentCharacter: '#' },
+            '#one\na,b\n#two\r\n1,2\n\n#three, "x\n3,#4\n"#5",6\n#end',
+            [['a', 'b'], ['1', '2'], [null], ['3', '#4'], ['#5', '6']],
+            { commentLineCount: 4, issueCount: 0, lineCount: 9 }
+        ]
+    ] as const)('reads with %s, the same wherever the text is split', async (_, delimitedTextReadingConfig, text, expectedRecords, expectedSummary) => {
+        const bytes = encoder.encode(text);
+        const expected = await parseStream([bytes], delimitedTextReadingConfig);
+
+        expect(expected.records).toEqual(expectedRecords);
+        expect(expected.summary).toMatchObject(expectedSummary);
+        for (let firstEnd = 0; firstEnd <= bytes.length; firstEnd++) {
+            for (let secondEnd = firstEnd; secondEnd <= bytes.length; secondEnd++) {
+                const chunks = [bytes.subarray(0, firstEnd), bytes.subarray(firstEnd, secondEnd), bytes.subarray(secondEnd)];
+                const split = `split at ${String(firstEnd)} and ${String(secondEnd)}`;
+                expect(await parseStream(chunks, delimitedTextReadingConfig), split).toEqual(expected);
+            }
+        }
     });
 
     it.each([

@@ -18,14 +18,19 @@
         "dataFormatIds": [
             "dtv"
         ],
+        "delimitedTextSettingIds": [
+            "commentCharacter",
+            "quotes"
+        ],
         "disallowedValueDelimiterCharacters": [
             "\n",
             "\r",
             "\""
         ],
+        "maxCharacterByteLength": 1,
         "maxValueDelimiterByteLength": 1
     },
     "statusId": "alpha",
     "typeId": "tool",
-    "version": "1.0.159"
+    "version": "1.0.161"
 }

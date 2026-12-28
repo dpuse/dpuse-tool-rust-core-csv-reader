@@ -19,6 +19,7 @@ enum QuoteState {
     Unquoted,  // No quote opened the value, so a quote inside it is a problem.
     Opening,   // The value's first byte, a quote, is next.
     Quoted,    // Inside the quotes.
+    Escaped,   // The escape character inside the quotes, so the next byte is part of the value whatever it is.
     QuoteSeen, // A quote inside the quotes: the closing one, or the first of an escaped pair.
     Settled,   // The quotes closed, or a problem was reported, so nothing more is checked in this value.
 }
@@ -28,10 +29,20 @@ enum QuoteState {
 /// quoted, so fields are read one at a time: a blank line becomes a record of one empty value, and a value is quoted
 /// when its first character is the quote. A record with a malformed value is left out and reported as an issue, as
 /// csv-parse does when told to skip records with errors, so one bad record does not spoil the read.
+///
+/// The quote, the escape character and the comment character are the user's to choose. A line that starts with the
+/// comment character is left out here, before `csv-core` sees it, because values are also read without `csv-core`,
+/// which would then take a value that starts with the character as a comment.
 #[wasm_bindgen]
 pub struct RecordParser {
     reader: Reader,
     delimiter: u8,
+    quote: u8, // The delimiter when there is no quote character, so a search for either finds only the delimiter.
+    has_quote: bool,
+    escape: Option<u8>, // None when a quote inside a quoted value is written twice.
+    comment: Option<u8>,
+    is_in_comment: bool, // A comment line is being left out, and may carry on into the next chunk.
+    comment_line_count: u32,
     field_output: Vec<u8>, // Working storage `csv-core` writes each part of a field into.
     field_bytes: Vec<u8>, // The field being read, which can span chunks.
     is_bom_checked: bool,
@@ -63,18 +74,31 @@ pub struct RecordParser {
 }
 
 const BYTE_ORDER_MARK: [u8; 3] = [0xEF, 0xBB, 0xBF];
-const QUOTE: u8 = b'"';
 const REPLACEMENT_CHARACTER: char = '\u{FFFD}';
 const MAX_KEPT_ISSUE_COUNT: usize = 100; // As dpuse-shared's 'MAX_KEPT_ISSUE_COUNT'.
 const MAX_ISSUE_VALUE_LENGTH: usize = 50; // As 'dpuse-tool-adaltas-csv-parser' cuts a value shown with an issue, so both parsers show the same.
 
 #[wasm_bindgen]
 impl RecordParser {
+    /// 'quote' is None to read with no quote character, 'escape' is None when a quote inside a quoted value is
+    /// written twice, and 'comment' is None to leave no line out as a comment.
     #[wasm_bindgen(constructor)]
-    pub fn new(delimiter: u8) -> RecordParser {
+    pub fn new(delimiter: u8, quote: Option<u8>, escape: Option<u8>, comment: Option<u8>) -> RecordParser {
+        let escape = if quote.is_some() { escape } else { None };
+        let mut builder = ReaderBuilder::new();
+        builder.delimiter(delimiter).quoting(quote.is_some()).escape(escape).double_quote(escape.is_none());
+        if let Some(quote) = quote {
+            builder.quote(quote);
+        }
         RecordParser {
-            reader: ReaderBuilder::new().delimiter(delimiter).quote(QUOTE).build(),
+            reader: builder.build(),
             delimiter,
+            quote: quote.unwrap_or(delimiter),
+            has_quote: quote.is_some(),
+            escape,
+            comment,
+            is_in_comment: false,
+            comment_line_count: 0,
             field_output: vec![0; 1024],
             field_bytes: Vec::new(),
             is_bom_checked: false,
@@ -129,14 +153,14 @@ impl RecordParser {
             self.read_leading_bytes();
         }
         if is_complete {
-            if self.quote_state == QuoteState::Quoted {
+            if self.quote_state == QuoteState::Quoted || self.quote_state == QuoteState::Escaped {
                 // The quote runs to the end of the text. A final line ending closes the last line rather than starting
                 // another, so the quote ends on the line before it.
                 let ends_with_line_ending = self.previous_line_byte == b'\n' || self.previous_line_byte == b'\r';
                 self.report_issue_at("CSV_QUOTE_NOT_CLOSED", None, self.line_count - u32::from(ends_with_line_ending));
                 self.is_record_bad = true;
             }
-        } else if self.quote_state == QuoteState::Quoted || !self.is_at_record_start {
+        } else if self.quote_state == QuoteState::Quoted || self.quote_state == QuoteState::Escaped || !self.is_at_record_start {
             self.is_record_cut = true;
         }
         self.read(&[], true);
@@ -155,6 +179,12 @@ impl RecordParser {
     #[wasm_bindgen(getter, js_name = byteCount)]
     pub fn byte_count(&self) -> f64 {
         self.byte_count
+    }
+
+    /// Lines left out because they start with the comment character.
+    #[wasm_bindgen(getter, js_name = commentLineCount)]
+    pub fn comment_line_count(&self) -> u32 {
+        self.comment_line_count
     }
 
     #[wasm_bindgen(getter, js_name = lineCount)]
@@ -206,11 +236,22 @@ impl RecordParser {
         let checked_text = CheckedText::new(input);
         let mut offset = 0;
         loop {
+            if self.is_in_comment {
+                offset += self.skip_comment(&input[offset..]);
+                if self.is_in_comment {
+                    break; // The comment carries on into the next chunk, or to the end of the text.
+                }
+            }
             if self.is_at_record_start {
                 offset += self.skip_blank_lines(&input[offset..]);
+                if offset < input.len() && self.comment == Some(input[offset]) {
+                    self.is_in_comment = true;
+                    self.comment_line_count += 1;
+                    continue;
+                }
             }
             if self.is_at_field_start && offset < input.len() {
-                self.is_field_quoted = input[offset] == QUOTE;
+                self.is_field_quoted = self.has_quote && input[offset] == self.quote;
                 self.quote_state = if self.is_field_quoted { QuoteState::Opening } else { QuoteState::Unquoted };
                 if self.is_at_record_start {
                     self.record_start_line_count = self.line_count;
@@ -256,7 +297,7 @@ impl RecordParser {
             // A value no quote opened is the usual case, so it is searched for a quote here, without a call.
             let needs_quote_check = match self.quote_state {
                 QuoteState::Settled => false,
-                QuoteState::Unquoted => read_bytes.iter().any(|&byte| byte == QUOTE),
+                QuoteState::Unquoted => self.has_quote && read_bytes.contains(&self.quote),
                 _ => true,
             };
             if needs_quote_check {
@@ -302,9 +343,10 @@ impl RecordParser {
     // value is not checked again.
     fn read_plain_value(&mut self, input: &[u8], checked_input: Option<&str>) -> Option<usize> {
         let delimiter = self.delimiter;
-        let value_length = input.iter().position(|&byte| byte == delimiter || byte == b'\n' || byte == b'\r' || byte == QUOTE)?;
+        let quote = self.quote;
+        let value_length = input.iter().position(|&byte| byte == delimiter || byte == b'\n' || byte == b'\r' || byte == quote)?;
         let end_byte = input[value_length];
-        if end_byte == QUOTE {
+        if self.has_quote && end_byte == quote {
             return None;
         }
         if value_length > 0 {
@@ -325,23 +367,29 @@ impl RecordParser {
         Some(value_length + 1)
     }
 
-    // Reads a quoted value straight from the text, when all of it is there and it is the usual kind: no quote inside
-    // the quotes, and a delimiter or line ending straight after them. Returns how many bytes were read, or None for a
+    // Reads a quoted value straight from the text, when all of it is there and it is the usual kind: no quote or escape
+    // character inside the quotes, and a delimiter or line ending straight after them. Returns how many bytes were read, or None for a
     // value `csv-core` must read: one that carries on into the next chunk, one with an escaped quote, or one with text
     // after its closing quote, which is a problem to report. The text's last value, with nothing after its closing quote,
     // is also left to `csv-core`. 'checked_input' is the same text where the chunk is known to be valid from here on.
     fn read_quoted_value(&mut self, input: &[u8], checked_input: Option<&str>) -> Option<usize> {
-        let closing_index = 1 + input[1..].iter().position(|&byte| byte == QUOTE)?;
+        let quote = self.quote;
+        let closing_index = 1 + input[1..].iter().position(|&byte| byte == quote)?;
         let end_index = closing_index + 1;
         let end_byte = *input.get(end_index)?;
         if end_byte != self.delimiter && end_byte != b'\n' && end_byte != b'\r' {
             return None;
         }
         let value_bytes = &input[1..closing_index];
+        if let Some(escape) = self.escape
+            && value_bytes.contains(&escape)
+        {
+            return None;
+        }
         if value_bytes.iter().any(|&byte| byte == b'\n' || byte == b'\r') {
             self.count_lines(&input[..end_index]); // A line ending inside the quotes still counts.
         } else {
-            self.previous_line_byte = QUOTE;
+            self.previous_line_byte = quote;
         }
         self.count_lines(&input[end_index..=end_index]);
         self.previous_byte = end_byte;
@@ -369,6 +417,30 @@ impl RecordParser {
         }
     }
 
+    // Leaves out the rest of a comment line, up to and including the byte that ends it. A '\n' straight after a '\r' is
+    // then taken as the end of the same line, as it is after a record. Returns how many bytes were left out, which is
+    // all of them when the line carries on into the next chunk.
+    fn skip_comment(&mut self, input: &[u8]) -> usize {
+        match input.iter().position(|&byte| byte == b'\n' || byte == b'\r') {
+            Some(line_end) => {
+                if line_end > 0 {
+                    self.previous_line_byte = input[line_end - 1];
+                }
+                self.count_lines(&input[line_end..=line_end]);
+                self.previous_byte = input[line_end];
+                self.is_in_comment = false;
+                line_end + 1
+            }
+            None => {
+                if let Some(&last_byte) = input.last() {
+                    self.previous_line_byte = last_byte;
+                    self.previous_byte = last_byte;
+                }
+                input.len()
+            }
+        }
+    }
+
     // `csv-core` would skip a blank line, so they are taken before it sees them. A '\n' straight after a '\r' is the end
     // of the record just read, not a blank line.
     fn skip_blank_lines(&mut self, input: &[u8]) -> usize {
@@ -393,8 +465,9 @@ impl RecordParser {
     // between a closing quote and the next delimiter, and a quote never closed, which `finish` finds. Only the quotes
     // are looked for, never every byte, so a well-formed value costs little.
     fn check_quotes(&mut self, bytes: &[u8]) {
+        let quote = self.quote;
         if self.quote_state == QuoteState::Unquoted {
-            if let Some(quote_index) = bytes.iter().position(|&byte| byte == QUOTE) {
+            if let Some(quote_index) = bytes.iter().position(|&byte| byte == quote) {
                 let mut value_bytes = self.field_bytes.clone();
                 value_bytes.extend_from_slice(&bytes[..quote_index]);
                 self.report_issue("INVALID_OPENING_QUOTE", Some(&value_bytes), &bytes[..quote_index]);
@@ -409,16 +482,21 @@ impl RecordParser {
                     self.quote_state = QuoteState::Quoted;
                     index += 1;
                 }
-                QuoteState::Quoted => match bytes[index..].iter().position(|&byte| byte == QUOTE) {
-                    Some(quote_offset) => {
-                        self.quote_state = QuoteState::QuoteSeen;
-                        index += quote_offset + 1;
+                QuoteState::Quoted => match bytes[index..].iter().position(|&byte| byte == quote || self.escape == Some(byte)) {
+                    Some(found_offset) => {
+                        self.quote_state = if bytes[index + found_offset] == quote { QuoteState::QuoteSeen } else { QuoteState::Escaped };
+                        index += found_offset + 1;
                     }
                     None => return,
                 },
+                QuoteState::Escaped => {
+                    self.quote_state = QuoteState::Quoted;
+                    index += 1;
+                }
                 QuoteState::QuoteSeen => {
                     let byte = bytes[index];
-                    if byte == QUOTE {
+                    // A quote straight after a quote is one quote of the value, unless quotes are escaped another way.
+                    if byte == quote && self.escape.is_none() {
                         self.quote_state = QuoteState::Quoted; // An escaped quote, so the value carries on.
                         index += 1;
                     } else {
@@ -602,6 +680,7 @@ impl RecordSource for RecordParser {
     fn counts(&self) -> RecordCounts {
         RecordCounts {
             byte_count: self.byte_count,
+            comment_line_count: self.comment_line_count,
             empty_line_count: self.empty_line_count(),
             issue_count: self.bad_record_count,
             line_count: self.line_count,
@@ -617,16 +696,27 @@ impl RecordSource for RecordParser {
 }
 
 /// An auditor that reads with this crate's record parser. 'holds_leading_record' keeps the first record out of the
-/// counts until the auditor is told whether it is data.
+/// counts until the auditor is told whether it is data. 'quote', 'escape' and 'comment' are as the record parser
+/// takes them.
 #[wasm_bindgen(js_name = createRecordAuditor)]
-pub fn create_record_auditor(delimiter: u8, holds_leading_record: bool) -> RecordAuditor {
-    RecordAuditor::new(Box::new(RecordParser::new(delimiter)), holds_leading_record)
+pub fn create_record_auditor(delimiter: u8, holds_leading_record: bool, quote: Option<u8>, escape: Option<u8>, comment: Option<u8>) -> RecordAuditor {
+    RecordAuditor::new(Box::new(RecordParser::new(delimiter, quote, escape, comment)), holds_leading_record)
 }
 
 /// A converter that reads with this crate's record parser. 'kinds' says how each column is read and 'source_indexes'
 /// which value of a record it reads. 'skips_leading_record' leaves out a header, and records are gathered until there
-/// are 'records_per_batch' of them.
+/// are 'records_per_batch' of them. 'quote', 'escape' and 'comment' are as the record parser takes them.
 #[wasm_bindgen(js_name = createRecordConverter)]
-pub fn create_record_converter(delimiter: u8, skips_leading_record: bool, kinds: &[u16], source_indexes: &[u32], records_per_batch: u32) -> RecordConverter {
-    RecordConverter::new(Box::new(RecordParser::new(delimiter)), skips_leading_record, kinds, source_indexes, records_per_batch)
+#[allow(clippy::too_many_arguments)]
+pub fn create_record_converter(
+    delimiter: u8,
+    skips_leading_record: bool,
+    kinds: &[u16],
+    source_indexes: &[u32],
+    records_per_batch: u32,
+    quote: Option<u8>,
+    escape: Option<u8>,
+    comment: Option<u8>,
+) -> RecordConverter {
+    RecordConverter::new(Box::new(RecordParser::new(delimiter, quote, escape, comment)), skips_leading_record, kinds, source_indexes, records_per_batch)
 }
