@@ -14,7 +14,7 @@ type RustBindings = typeof RustModule;
 // ── Constants ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const config = {
-    id: 'rust-csv-core',
+    id: 'rust-core-csv',
     name: 'Rust Core CSV',
     version: '0.1.0'
 } as const;

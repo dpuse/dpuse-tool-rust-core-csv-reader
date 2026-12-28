@@ -105,7 +105,7 @@ describe('Tool', () => {
     });
 
     it('describes itself', () => {
-        expect(new Tool(TOOL_CONFIGS).config).toEqual({ id: 'rust-csv-core', name: 'Rust Core CSV', version: '0.1.0' });
+        expect(new Tool(TOOL_CONFIGS).config).toEqual({ id: 'rust-core-csv', name: 'Rust Core CSV', version: '0.1.0' });
     });
 
     describe('parseStream', () => {

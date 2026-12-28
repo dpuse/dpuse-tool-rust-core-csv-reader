@@ -97,7 +97,7 @@ import { loadTool } from '@dpuse/dpuse-shared/component/tool';
 import type { Tool as RustCsvCoreTool } from '@dpuse/dpuse-tool-rust-core-csv-reader';
 
 // Load the tool (loaded once, shared across all uses)
-const csvTool = await loadTool<RustCsvCoreTool>(toolConfigs, 'rust-csv-core');
+const csvTool = await loadTool<RustCsvCoreTool>(toolConfigs, 'rust-core-csv');
 
 // Read the stream's records, a chunk at a time.
 const options = { abortSignal, chunkSize: 10_000, dataFormatId: 'dtv', encodingId: 'utf-8', valueDelimiterId: ',' };
