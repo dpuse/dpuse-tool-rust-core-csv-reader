@@ -1,7 +1,7 @@
 {
   "metadata": {
     "version": "0.15.0",
-    "generatedAt": "2026-12-28T13:36:32.092Z",
+    "generatedAt": "2026-12-28T13:45:40.874Z",
     "integration": "vite",
     "sources": false,
     "gzip": true,
@@ -49,7 +49,7 @@
       "name": "dist/dpuse-tool-rust-core-csv-reader.es.js",
       "type": "script",
       "uncompressed": 39803,
-      "gzip": 9461,
+      "gzip": 9462,
       "brotli": 0
     },
     {
