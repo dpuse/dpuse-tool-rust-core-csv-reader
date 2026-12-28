@@ -1,6 +1,6 @@
 {
     "name": "@dpuse/dpuse-tool-rust-core-csv-reader",
-    "version": "1.0.163",
+    "version": "1.0.164",
     "private": false,
     "description": "CSV parser tool with Rust/WASM core for high-performance streaming",
     "license": "MIT",
