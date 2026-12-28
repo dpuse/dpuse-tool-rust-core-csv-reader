@@ -11,14 +11,14 @@ import type { ConvertStreamOptions, ParsedRecord, ParseStreamOptions, ParseStrea
 import type { StreamAudit, ToolConfig } from '@dpuse/dpuse-shared';
 
 // ── Local Framework
-import * as rustBindings from '../rust/dpuse_tool_rust_csv_core_parser/pkg/dpuse_tool_rust_csv_core_parser.js';
+import * as rustBindings from '../rust/dpuse_tool_rust_core_csv_reader/pkg/dpuse_tool_rust_core_csv_reader.js';
 import { Tool } from '@/index';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // The Rust core runs as it is, with a spy on each of its exports. Both readers give the same records, so which one a
 // read was given can only be seen in what the core was handed.
-vi.mock('../rust/dpuse_tool_rust_csv_core_parser/pkg/dpuse_tool_rust_csv_core_parser.js', { spy: true });
+vi.mock('../rust/dpuse_tool_rust_core_csv_reader/pkg/dpuse_tool_rust_core_csv_reader.js', { spy: true });
 
 // ── Constants ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -48,7 +48,7 @@ const TOOL_CONFIGS: ToolConfig[] = [
 
 // The real Rust parser runs, built by 'npm run build' first. Its loader fetches the '.wasm' file beside it, which Node
 // cannot do for a file URL, so fetch is stubbed to read it from disk.
-const WASM_URL = new URL('../rust/dpuse_tool_rust_csv_core_parser/pkg/dpuse_tool_rust_csv_core_parser_bg.wasm', import.meta.url);
+const WASM_URL = new URL('../rust/dpuse_tool_rust_core_csv_reader/pkg/dpuse_tool_rust_core_csv_reader_bg.wasm', import.meta.url);
 
 function createStream(...chunks: string[]): ReadableStream<Uint8Array> {
     const encoder = new TextEncoder();

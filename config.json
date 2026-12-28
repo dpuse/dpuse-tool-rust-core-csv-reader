@@ -1,7 +1,7 @@
 {
-    "id": "dpuse-tool-rust-csv-core-parser",
+    "id": "dpuse-tool-rust-core-csv-reader",
     "label": {
-        "en": "Rust Core CSV Parser"
+        "en": "Rust Core CSV Reader"
     },
     "description": {
         "en": "..."

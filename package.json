@@ -1,5 +1,5 @@
 {
-    "name": "@dpuse/dpuse-tool-rust-csv-core-parser",
+    "name": "@dpuse/dpuse-tool-rust-core-csv-reader",
     "version": "1.0.161",
     "private": false,
     "description": "CSV parser tool with Rust/WASM core for high-performance streaming",
@@ -9,18 +9,18 @@
     "sideEffects": false,
     "homepage": "https://www.dpuse.app",
     "bugs": {
-        "url": "https://github.com/dpuse/dpuse-tool-rust-csv-core-parser/issues"
+        "url": "https://github.com/dpuse/dpuse-tool-rust-core-csv-reader/issues"
     },
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/dpuse/dpuse-tool-rust-csv-core-parser.git"
+        "url": "git+https://github.com/dpuse/dpuse-tool-rust-core-csv-reader.git"
     },
-    "module": "./dist/dpuse-tool-rust-csv-core-parser.es.js",
+    "module": "./dist/dpuse-tool-rust-core-csv-reader.es.js",
     "types": "./dist/types/src/index.d.ts",
     "exports": {
         ".": {
             "types": "./dist/types/src/index.d.ts",
-            "import": "./dist/dpuse-tool-rust-csv-core-parser.es.js"
+            "import": "./dist/dpuse-tool-rust-core-csv-reader.es.js"
         }
     },
     "files": [
@@ -52,7 +52,7 @@
     "scripts": {
         "audit": "node -e \"import('@dpuse/dpuse-development').then(m => m.auditDependencies())\"",
         "build": "node -e \"import('@dpuse/dpuse-development').then(m => m.buildProject())\"",
-        "build:wasm": "wasm-pack build rust/dpuse_tool_rust_csv_core_parser --target web --release",
+        "build:wasm": "wasm-pack build rust/dpuse_tool_rust_core_csv_reader --target web --release",
         "check": "node -e \"import('@dpuse/dpuse-development').then(m => m.checkProject())\"",
         "document": "node -e \"import('@dpuse/dpuse-development').then(m => m.documentProject('BSD-3-Clause;MIT;Unicode-3.0'))\"",
         "format": "node -e \"import('@dpuse/dpuse-development').then(m => m.formatCode())\"",
